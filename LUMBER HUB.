@@ -1,104 +1,211 @@
 
--- LUMBER HUB
--- Интерфейс на русском языке
+-- TREE HUB | Luau
+-- Client-side tree scanner and GUI
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
 
 local Player = Players.LocalPlayer
 
-local Trees = {
-    "Oak",
-    "Elm",
+local TreeClasses = {
+    "Generic",
     "Birch",
     "Cherry",
+    "Elm",
     "Walnut",
     "Koa",
     "Fir",
     "Pine",
-    "Volcano",
-    "Zombie",
-    "Gold",
     "Palm",
+    "Lava",
     "Snowglow",
+    "Gold",
+    "Zombie",
     "Cavecrawler",
     "Frost",
-    "Phantom",
+    "LoneCave",
+    "Blue Spruce",
+    "Maple",
     "Spook",
     "Sinister",
-    "Blue Spruce"
+    "GenericPink",
+    "Test"
 }
 
-local Gui = Instance.new("ScreenGui")
-Gui.Name = "LumberHub"
-Gui.ResetOnSpawn = false
-Gui.Parent = Player:WaitForChild("PlayerGui")
+local SelectedTree = "Generic"
+local FoundTree = nil
+local Running = false
 
-local Main = Instance.new("Frame")
-Main.Size = UDim2.new(0, 340, 0, 400)
-Main.Position = UDim2.new(0.5, -170, 0.5, -200)
-Main.BackgroundColor3 = Color3.fromRGB(28, 30, 35)
-Main.Parent = Gui
+-- GUI
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "TreeHub"
+Gui.ResetOnSpawn = false
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.fromOffset(280, 300)
+Frame.Position = UDim2.new(0.5, -140, 0.5, -150)
+Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+Frame.Parent = Gui
+
+local Corner = Instance.new("UICorner")
+Corner.CornerRadius = UDim.new(0, 10)
+Corner.Parent = Frame
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, 0, 0, 45)
-Title.BackgroundColor3 = Color3.fromRGB(25, 100, 55)
-Title.Text = "🌲 LUMBER HUB"
-Title.TextColor3 = Color3.new(1, 1, 1)
-Title.TextSize = 22
-Title.Parent = Main
+Title.Size = UDim2.new(1, 0, 0, 35)
+Title.BackgroundTransparency = 1
+Title.Text = "TREE HUB"
+Title.TextColor3 = Color3.fromRGB(255,255,255)
+Title.TextSize = 19
+Title.Font = Enum.Font.GothamBold
+Title.Parent = Frame
 
-local List = Instance.new("ScrollingFrame")
-List.Position = UDim2.new(0, 10, 0, 95)
-List.Size = UDim2.new(1, -20, 1, -105)
-List.BackgroundColor3 = Color3.fromRGB(38, 40, 45)
-List.ScrollBarThickness = 6
-List.AutomaticCanvasSize = Enum.AutomaticSize.Y
-List.CanvasSize = UDim2.new()
-List.Parent = Main
+-- Tree selector
+local Selector = Instance.new("TextButton")
+Selector.Size = UDim2.new(1, -20, 0, 35)
+Selector.Position = UDim2.fromOffset(10, 45)
+Selector.BackgroundColor3 = Color3.fromRGB(45,45,55)
+Selector.TextColor3 = Color3.new(1,1,1)
+Selector.Text = "Tree: Generic"
+Selector.Parent = Frame
 
-local Layout = Instance.new("UIListLayout")
-Layout.Padding = UDim.new(0, 5)
-Layout.Parent = List
+local Index = 1
 
-local Selected = Instance.new("TextLabel")
-Selected.Position = UDim2.new(0, 10, 0, 50)
-Selected.Size = UDim2.new(1, -20, 0, 35)
-Selected.BackgroundTransparency = 1
-Selected.Text = "Выбери дерево"
-Selected.TextColor3 = Color3.new(1, 1, 1)
-Selected.TextSize = 16
-Selected.Parent = Main
+Selector.MouseButton1Click:Connect(function()
+    Index = Index % #TreeClasses + 1
+    SelectedTree = TreeClasses[Index]
+    Selector.Text = "Tree: " .. SelectedTree
+end)
 
-local function AddButton(Name, Callback)
-    local Button = Instance.new("TextButton")
-    Button.Size = UDim2.new(1, -10, 0, 35)
-    Button.BackgroundColor3 = Color3.fromRGB(50, 100, 65)
-    Button.TextColor3 = Color3.new(1, 1, 1)
-    Button.TextSize = 15
-    Button.Text = Name
-    Button.Parent = List
+-- Spawn status
+local Status = Instance.new("TextLabel")
+Status.Size = UDim2.new(1, -20, 0, 35)
+Status.Position = UDim2.fromOffset(10, 90)
+Status.BackgroundTransparency = 1
+Status.TextColor3 = Color3.fromRGB(255,200,100)
+Status.Text = "Searching..."
+Status.TextSize = 13
+Status.Parent = Frame
 
-    Button.MouseButton1Click:Connect(Callback)
+-- Find tree
+local function FindTree()
+    local Regions = Workspace:FindFirstChild("TreeRegions")
+
+    if not Regions then
+        return nil
+    end
+
+    for _, Object in ipairs(Regions:GetDescendants()) do
+        if Object:IsA("StringValue")
+        and Object.Name == "TreeClass"
+        and Object.Value == SelectedTree then
+
+            return Object:FindFirstAncestorOfClass("Model")
+        end
+    end
+
+    return nil
 end
 
-for _, Tree in ipairs(Trees) do
-    AddButton(Tree, function()
-        Selected.Text = "Выбрано: " .. Tree
-        print("Выбрано дерево: " .. Tree)
-    end)
+-- Find lowest WoodSection
+local function FindBottomSection(Tree)
+    local Bottom = nil
+    local LowestY = math.huge
+
+    for _, Object in ipairs(Tree:GetDescendants()) do
+        if Object.Name == "WoodSection"
+        and Object:IsA("BasePart") then
+
+            if Object.Position.Y < LowestY then
+                LowestY = Object.Position.Y
+                Bottom = Object
+            end
+        end
+    end
+
+    return Bottom
 end
 
--- Кнопка закрытия
+-- Teleport button
+local Chop = Instance.new("TextButton")
+Chop.Size = UDim2.new(1, -20, 0, 38)
+Chop.Position = UDim2.fromOffset(10, 135)
+Chop.BackgroundColor3 = Color3.fromRGB(65,125,75)
+Chop.TextColor3 = Color3.new(1,1,1)
+Chop.Text = "GO TO TREE"
+Chop.Parent = Frame
+
+Chop.MouseButton1Click:Connect(function()
+    local Character = Player.Character
+    local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+
+    FoundTree = FindTree()
+
+    if not FoundTree then
+        Status.Text = "Tree not found!"
+        return
+    end
+
+    local Section = FindBottomSection(FoundTree)
+
+    if not Section then
+        Status.Text = "WoodSection not found!"
+        return
+    end
+
+    if Root then
+        Root.CFrame = Section.CFrame * CFrame.new(0, 0, 6)
+        Status.Text = "Reached " .. SelectedTree
+    end
+end)
+
+-- LogModels scanner
+local LogsButton = Instance.new("TextButton")
+LogsButton.Size = UDim2.new(1, -20, 0, 38)
+LogsButton.Position = UDim2.fromOffset(10, 185)
+LogsButton.BackgroundColor3 = Color3.fromRGB(75,90,145)
+LogsButton.TextColor3 = Color3.new(1,1,1)
+LogsButton.Text = "SCAN LOG MODELS"
+LogsButton.Parent = Frame
+
+LogsButton.MouseButton1Click:Connect(function()
+    local Logs = Workspace:FindFirstChild("LogModels")
+
+    if not Logs then
+        Status.Text = "LogModels not found!"
+        return
+    end
+
+    local Count = #Logs:GetChildren()
+    Status.Text = "Logs found: " .. Count
+end)
+
+-- Live spawn monitor
+RunService.Heartbeat:Connect(function()
+    local Tree = FindTree()
+
+    if Tree then
+        Status.Text = "● " .. SelectedTree .. " SPAWNED"
+        Status.TextColor3 = Color3.fromRGB(80,220,110)
+    else
+        Status.Text = "● " .. SelectedTree .. " NOT FOUND"
+        Status.TextColor3 = Color3.fromRGB(240,90,90)
+    end
+end)
+
+-- Close button
 local Close = Instance.new("TextButton")
-Close.Size = UDim2.new(0, 35, 0, 35)
-Close.Position = UDim2.new(1, -40, 0, 5)
+Close.Size = UDim2.fromOffset(25,25)
+Close.Position = UDim2.new(1,-30,0,5)
 Close.Text = "X"
-Close.TextSize = 18
-Close.Parent = Main
+Close.TextColor3 = Color3.new(1,1,1)
+Close.BackgroundColor3 = Color3.fromRGB(150,55,55)
+Close.Parent = Frame
 
 Close.MouseButton1Click:Connect(function()
     Gui:Destroy()
 end)
 
-print("LUMBER HUB загружен!")
+-- Parent GUI
+Gui.Parent = game:GetService("CoreGui")
