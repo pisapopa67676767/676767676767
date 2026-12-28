@@ -1,18 +1,27 @@
 
--- LUMBER HUB - Fixed Edition
--- Place inside StarterPlayerScripts as a LocalScript
+-- LUMBER HUB | DELTA EDITION
+-- Client-side scanner and GUI
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local CoreGui = game:GetService("CoreGui")
 
 local Player = Players.LocalPlayer
-local PlayerGui = Player:WaitForChild("PlayerGui")
 
--- Remove old GUI
-local OldGui = PlayerGui:FindFirstChild("TreeHub")
-if OldGui then
-    OldGui:Destroy()
+-- Cleanup
+local function getParent()
+    if typeof(gethui) == "function" then
+        local ok, result = pcall(gethui)
+        if ok and result then return result end
+    end
+    return CoreGui
 end
+
+local Parent = getParent()
+
+local Old = Parent:FindFirstChild("TreeHub")
+if Old then Old:Destroy() end
 
 local TreeClasses = {
     "Generic", "Birch", "Cherry", "Elm",
@@ -23,215 +32,237 @@ local TreeClasses = {
     "GenericPink", "Test"
 }
 
-local SelectedIndex = 1
-local SelectedTree = TreeClasses[SelectedIndex]
+local Index = 1
+local SelectedTree = TreeClasses[Index]
+local Connections = {}
+local Alive = true
 
 -- GUI
 local Gui = Instance.new("ScreenGui")
 Gui.Name = "TreeHub"
 Gui.ResetOnSpawn = false
-Gui.Parent = PlayerGui
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
 local Frame = Instance.new("Frame")
-Frame.Name = "Main"
 Frame.Size = UDim2.fromOffset(290, 300)
 Frame.Position = UDim2.new(0.5, -145, 0.5, -150)
-Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
+Frame.BackgroundColor3 = Color3.fromRGB(25,25,32)
 Frame.BorderSizePixel = 0
 Frame.Parent = Gui
 
 local Corner = Instance.new("UICorner")
-Corner.CornerRadius = UDim.new(0, 12)
+Corner.CornerRadius = UDim.new(0,10)
 Corner.Parent = Frame
 
-local function MakeButton(name, text, y, color)
-    local Button = Instance.new("TextButton")
-    Button.Name = name
-    Button.Size = UDim2.new(1, -20, 0, 38)
-    Button.Position = UDim2.fromOffset(10, y)
-    Button.BackgroundColor3 = color
-    Button.TextColor3 = Color3.new(1, 1, 1)
-    Button.TextSize = 14
-    Button.Font = Enum.Font.GothamBold
-    Button.Text = text
-    Button.BorderSizePixel = 0
-    Button.Parent = Frame
+local function Button(name, text, y, color)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.Size = UDim2.new(1,-20,0,38)
+    b.Position = UDim2.fromOffset(10,y)
+    b.BackgroundColor3 = color
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Text = text
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.BorderSizePixel = 0
+    b.Parent = Frame
 
-    local Corner = Instance.new("UICorner")
-    Corner.CornerRadius = UDim.new(0, 7)
-    Corner.Parent = Button
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0,7)
+    c.Parent = b
 
-    return Button
+    return b
 end
 
--- Title
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -45, 0, 35)
-Title.Position = UDim2.fromOffset(10, 5)
+Title.Size = UDim2.new(1,-40,0,35)
+Title.Position = UDim2.fromOffset(10,5)
 Title.BackgroundTransparency = 1
 Title.Text = "LUMBER HUB"
-Title.TextColor3 = Color3.fromRGB(255, 255, 255)
-Title.TextSize = 20
+Title.TextColor3 = Color3.new(1,1,1)
 Title.Font = Enum.Font.GothamBold
+Title.TextSize = 20
+Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Parent = Frame
 
--- Close
 local Close = Instance.new("TextButton")
-Close.Size = UDim2.fromOffset(27, 27)
-Close.Position = UDim2.new(1, -33, 0, 8)
-Close.BackgroundColor3 = Color3.fromRGB(180, 55, 55)
+Close.Size = UDim2.fromOffset(27,27)
+Close.Position = UDim2.new(1,-33,0,8)
 Close.Text = "X"
-Close.TextColor3 = Color3.new(1, 1, 1)
-Close.Font = Enum.Font.GothamBold
-Close.TextSize = 14
+Close.TextColor3 = Color3.new(1,1,1)
+Close.BackgroundColor3 = Color3.fromRGB(170,50,50)
 Close.Parent = Frame
 
--- Status
-local Status = Instance.new("TextLabel")
-Status.Size = UDim2.new(1, -20, 0, 30)
-Status.Position = UDim2.fromOffset(10, 85)
-Status.BackgroundTransparency = 1
-Status.Text = "Initializing..."
-Status.TextColor3 = Color3.fromRGB(255, 200, 100)
-Status.TextSize = 13
-Status.Font = Enum.Font.Gotham
-Status.Parent = Frame
-
--- Tree selector
-local Selector = MakeButton(
-    "TreeSelector",
-    "TREE: " .. SelectedTree,
+local Selector = Button(
+    "Selector",
+    "TREE: "..SelectedTree,
     45,
-    Color3.fromRGB(55, 65, 85)
+    Color3.fromRGB(55,65,90)
 )
 
+local Status = Instance.new("TextLabel")
+Status.Size = UDim2.new(1,-20,0,30)
+Status.Position = UDim2.fromOffset(10,88)
+Status.BackgroundTransparency = 1
+Status.Text = "Initializing..."
+Status.TextColor3 = Color3.fromRGB(255,200,100)
+Status.Font = Enum.Font.Gotham
+Status.TextSize = 12
+Status.Parent = Frame
+
+local Go = Button(
+    "GoToTree",
+    "GO TO TREE",
+    130,
+    Color3.fromRGB(55,130,75)
+)
+
+local Scan = Button(
+    "ScanLogs",
+    "SCAN LOG MODELS",
+    180,
+    Color3.fromRGB(75,90,150)
+)
+
+-- Tree selector
+Connections[#Connections+1] =
 Selector.MouseButton1Click:Connect(function()
-    SelectedIndex = SelectedIndex % #TreeClasses + 1
-    SelectedTree = TreeClasses[SelectedIndex]
-    Selector.Text = "TREE: " .. SelectedTree
+    Index = Index % #TreeClasses + 1
+    SelectedTree = TreeClasses[Index]
+    Selector.Text = "TREE: "..SelectedTree
 end)
 
--- Find selected tree
+-- Find tree
 local function FindTree()
     local Regions = Workspace:FindFirstChild("TreeRegions")
+    if not Regions then return nil end
 
-    if not Regions then
-        return nil
-    end
+    for _,obj in ipairs(Regions:GetDescendants()) do
+        if obj:IsA("StringValue")
+        and obj.Name == "TreeClass"
+        and obj.Value == SelectedTree then
 
-    for _, Object in ipairs(Regions:GetDescendants()) do
-        if Object:IsA("StringValue")
-            and Object.Name == "TreeClass"
-            and Object.Value == SelectedTree then
+            local current = obj.Parent
+            local nearestModel = nil
 
-            local Model = Object:FindFirstAncestorOfClass("Model")
+            while current and current ~= Regions do
+                if current:IsA("Model") then
+                    nearestModel = current
 
-            if Model then
-                return Model
+                    for _,part in ipairs(current:GetDescendants()) do
+                        if part:IsA("BasePart")
+                        and part.Name == "WoodSection" then
+                            return current
+                        end
+                    end
+                end
+                current = current.Parent
             end
+
+            return nearestModel
         end
     end
 
     return nil
 end
 
--- Find bottom wood section
-local function FindBottomSection(Tree)
-    local Bottom = nil
-    local LowestY = math.huge
+-- Find bottom section
+local function FindBottomSection(tree)
+    local bottom = nil
+    local lowest = math.huge
 
-    for _, Object in ipairs(Tree:GetDescendants()) do
-        if Object:IsA("BasePart")
-            and Object.Name == "WoodSection" then
-
-            if Object.Position.Y < LowestY then
-                LowestY = Object.Position.Y
-                Bottom = Object
+    for _,obj in ipairs(tree:GetDescendants()) do
+        if obj:IsA("BasePart")
+        and obj.Name == "WoodSection" then
+            if obj.Position.Y < lowest then
+                lowest = obj.Position.Y
+                bottom = obj
             end
         end
     end
 
-    return Bottom
+    return bottom
 end
 
--- Go to tree
-local GoButton = MakeButton(
-    "GoToTree",
-    "GO TO TREE",
-    125,
-    Color3.fromRGB(55, 135, 75)
-)
+-- Teleport
+Connections[#Connections+1] =
+Go.MouseButton1Click:Connect(function()
+    local tree = FindTree()
 
-GoButton.MouseButton1Click:Connect(function()
-    Status.Text = "Searching for " .. SelectedTree
-
-    local Tree = FindTree()
-
-    if not Tree then
-        Status.Text = "Tree not found!"
+    if not tree then
+        Status.Text = "TREE NOT FOUND"
         return
     end
 
-    local Section = FindBottomSection(Tree)
+    local section = FindBottomSection(tree)
 
-    if not Section then
-        Status.Text = "WoodSection not found!"
+    if not section then
+        Status.Text = "WOODSECTION NOT FOUND"
         return
     end
 
-    local Character = Player.Character
-    local Root = Character and Character:FindFirstChild("HumanoidRootPart")
+    local character = Player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
 
-    if not Root then
-        Status.Text = "Character not ready!"
+    if not root then
+        Status.Text = "CHARACTER NOT READY"
         return
     end
 
-    Root.CFrame = Section.CFrame * CFrame.new(0, 0, 8)
-
-    Status.Text = "Reached: " .. SelectedTree
+    root.CFrame = section.CFrame * CFrame.new(0,0,8)
+    Status.Text = "FOUND: "..SelectedTree
 end)
 
--- Scan logs
-local LogsButton = MakeButton(
-    "ScanLogs",
-    "SCAN LOG MODELS",
-    175,
-    Color3.fromRGB(75, 90, 155)
-)
+-- Recursive log scan
+Connections[#Connections+1] =
+Scan.MouseButton1Click:Connect(function()
+    local logs = Workspace:FindFirstChild("LogModels")
 
-LogsButton.MouseButton1Click:Connect(function()
-    local Logs = Workspace:FindFirstChild("LogModels")
-
-    if not Logs then
-        Status.Text = "LogModels not found!"
+    if not logs then
+        Status.Text = "LOGMODELS NOT FOUND"
         return
     end
 
-    local Count = #Logs:GetChildren()
-    Status.Text = "Logs found: " .. Count
+    local count = 0
+
+    for _,obj in ipairs(logs:GetDescendants()) do
+        if obj:IsA("Model") then
+            count = count + 1
+        end
+    end
+
+    Status.Text = "LOG MODELS: "..count
 end)
 
--- Close
-Close.MouseButton1Click:Connect(function()
-    Gui:Destroy()
-end)
-
--- Spawn monitor
+-- Monitor
 task.spawn(function()
-    while Gui.Parent do
-        local Tree = FindTree()
+    while Alive and Gui.Parent do
+        local tree = FindTree()
 
-        if Tree then
-            Status.Text = SelectedTree .. " - SPAWNED"
-            Status.TextColor3 = Color3.fromRGB(80, 220, 110)
+        if tree then
+            Status.Text = "● "..SelectedTree.." SPAWNED"
+            Status.TextColor3 = Color3.fromRGB(80,220,110)
         else
-            Status.Text = SelectedTree .. " - NOT FOUND"
-            Status.TextColor3 = Color3.fromRGB(240, 90, 90)
+            Status.Text = "● "..SelectedTree.." NOT FOUND"
+            Status.TextColor3 = Color3.fromRGB(240,90,90)
         end
 
         task.wait(1)
     end
 end)
 
-print("LUMBER HUB loaded successfully!")
+-- Close
+Connections[#Connections+1] =
+Close.MouseButton1Click:Connect(function()
+    Alive = false
+
+    for _,connection in ipairs(Connections) do
+        connection:Disconnect()
+    end
+
+    Gui:Destroy()
+end)
+
+Gui.Parent = Parent
+
+print("LUMBER HUB DELTA EDITION LOADED")
