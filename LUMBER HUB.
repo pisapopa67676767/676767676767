@@ -1,211 +1,248 @@
-
--- TREE HUB | Luau
--- Client-side tree scanner and GUI
-
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
-local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
-local Player = Players.LocalPlayer
+local player = Players.LocalPlayer
+local AdminTreeEvent = ReplicatedStorage:WaitForChild("AdminTreeEvent")
 
 local TreeClasses = {
-    "Generic",
-    "Birch",
-    "Cherry",
-    "Elm",
-    "Walnut",
-    "Koa",
-    "Fir",
-    "Pine",
-    "Palm",
-    "Lava",
-    "Snowglow",
-    "Gold",
-    "Zombie",
-    "Cavecrawler",
-    "Frost",
-    "LoneCave",
-    "Blue Spruce",
-    "Maple",
-    "Spook",
-    "Sinister",
-    "GenericPink",
-    "Test"
+	"Generic", "Birch", "Cherry", "Elm", "Walnut", "Koa",
+	"Fir", "Pine", "Palm", "Lava", "Snowglow", "Gold",
+	"Zombie", "Cavecrawler", "Frost", "LoneCave",
+	"Blue Spruce", "Maple", "Spook", "Sinister",
+	"GenericPink", "Test"
 }
 
-local SelectedTree = "Generic"
-local FoundTree = nil
-local Running = false
+local selectedTree = "Generic"
+local isMinimized = false
 
--- GUI
-local Gui = Instance.new("ScreenGui")
-Gui.Name = "TreeHub"
-Gui.ResetOnSpawn = false
+-- Основной ScreenGui
+local gui = Instance.new("ScreenGui")
+gui.Name = "ButterStyleHub"
+gui.ResetOnSpawn = false
+gui.Parent = player:WaitForChild("PlayerGui")
 
-local Frame = Instance.new("Frame")
-Frame.Size = UDim2.fromOffset(280, 300)
-Frame.Position = UDim2.new(0.5, -140, 0.5, -150)
-Frame.BackgroundColor3 = Color3.fromRGB(25, 25, 32)
-Frame.Parent = Gui
+-- Главное окно
+local mainFrame = Instance.new("Frame")
+mainFrame.Size = UDim2.fromOffset(420, 270)
+mainFrame.Position = UDim2.new(0.5, -210, 0.5, -135)
+mainFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 22)
+mainFrame.BorderSizePixel = 0
+mainFrame.Active = true
+mainFrame.Draggable = true
+mainFrame.ClipsDescendants = true
+mainFrame.Parent = gui
 
-local Corner = Instance.new("UICorner")
-Corner.CornerRadius = UDim.new(0, 10)
-Corner.Parent = Frame
+local mainCorner = Instance.new("UICorner")
+mainCorner.CornerRadius = UDim.new(0, 8)
+mainCorner.Parent = mainFrame
 
-local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, 0, 0, 35)
-Title.BackgroundTransparency = 1
-Title.Text = "TREE HUB"
-Title.TextColor3 = Color3.fromRGB(255,255,255)
-Title.TextSize = 19
-Title.Font = Enum.Font.GothamBold
-Title.Parent = Frame
+local mainStroke = Instance.new("UIStroke")
+mainStroke.Color = Color3.fromRGB(255, 175, 40) -- Акцентный цвет в стиле Butter Hub
+mainStroke.Thickness = 1.5
+mainStroke.Parent = mainFrame
 
--- Tree selector
-local Selector = Instance.new("TextButton")
-Selector.Size = UDim2.new(1, -20, 0, 35)
-Selector.Position = UDim2.fromOffset(10, 45)
-Selector.BackgroundColor3 = Color3.fromRGB(45,45,55)
-Selector.TextColor3 = Color3.new(1,1,1)
-Selector.Text = "Tree: Generic"
-Selector.Parent = Frame
+-- Верхняя панель (TopBar)
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1, 0, 0, 34)
+topBar.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+topBar.BorderSizePixel = 0
+topBar.Parent = mainFrame
 
-local Index = 1
+local titleLabel = Instance.new("TextLabel")
+titleLabel.Size = UDim2.new(1, -80, 1, 0)
+titleLabel.Position = UDim2.fromOffset(12, 0)
+titleLabel.BackgroundTransparency = 1
+titleLabel.Text = "LUMBER HUB  |  DEV EDITION"
+titleLabel.TextColor3 = Color3.fromRGB(255, 190, 60)
+titleLabel.Font = Enum.Font.GothamBold
+titleLabel.TextSize = 14
+titleLabel.TextXAlignment = Enum.TextXAlignment.Left
+titleLabel.Parent = topBar
 
-Selector.MouseButton1Click:Connect(function()
-    Index = Index % #TreeClasses + 1
-    SelectedTree = TreeClasses[Index]
-    Selector.Text = "Tree: " .. SelectedTree
-end)
+-- Кнопка сворачивания (-)
+local minBtn = Instance.new("TextButton")
+minBtn.Size = UDim2.fromOffset(26, 26)
+minBtn.Position = UDim2.new(1, -60, 0, 4)
+minBtn.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+minBtn.Text = "-"
+minBtn.TextColor3 = Color3.new(1, 1, 1)
+minBtn.Font = Enum.Font.GothamBold
+minBtn.TextSize = 16
+minBtn.Parent = topBar
+Instance.new("UICorner", minBtn).CornerRadius = UDim.new(0, 6)
 
--- Spawn status
-local Status = Instance.new("TextLabel")
-Status.Size = UDim2.new(1, -20, 0, 35)
-Status.Position = UDim2.fromOffset(10, 90)
-Status.BackgroundTransparency = 1
-Status.TextColor3 = Color3.fromRGB(255,200,100)
-Status.Text = "Searching..."
-Status.TextSize = 13
-Status.Parent = Frame
+-- Кнопка закрытия (X)
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.fromOffset(26, 26)
+closeBtn.Position = UDim2.new(1, -30, 0, 4)
+closeBtn.BackgroundColor3 = Color3.fromRGB(170, 50, 50)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.new(1, 1, 1)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 14
+closeBtn.Parent = topBar
+Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
 
--- Find tree
-local function FindTree()
-    local Regions = Workspace:FindFirstChild("TreeRegions")
+-- Левая колонка: прокручиваемый список всех 22 деревьев
+local listFrame = Instance.new("ScrollingFrame")
+listFrame.Size = UDim2.new(0, 165, 1, -44)
+listFrame.Position = UDim2.fromOffset(10, 40)
+listFrame.BackgroundColor3 = Color3.fromRGB(24, 24, 29)
+listFrame.BorderSizePixel = 0
+listFrame.ScrollBarThickness = 4
+listFrame.ScrollBarImageColor3 = Color3.fromRGB(255, 175, 40)
+listFrame.CanvasSize = UDim2.fromOffset(0, #TreeClasses * 30)
+listFrame.Parent = mainFrame
+Instance.new("UICorner", listFrame).CornerRadius = UDim.new(0, 6)
 
-    if not Regions then
-        return nil
-    end
+local uiList = Instance.new("UIListLayout")
+uiList.Padding = UDim.new(0, 4)
+uiList.Parent = listFrame
 
-    for _, Object in ipairs(Regions:GetDescendants()) do
-        if Object:IsA("StringValue")
-        and Object.Name == "TreeClass"
-        and Object.Value == SelectedTree then
+-- Правая колонка: управление и статус
+local rightPanel = Instance.new("Frame")
+rightPanel.Size = UDim2.new(1, -190, 1, -44)
+rightPanel.Position = UDim2.fromOffset(182, 40)
+rightPanel.BackgroundColor3 = Color3.fromRGB(24, 24, 29)
+rightPanel.BorderSizePixel = 0
+rightPanel.Parent = mainFrame
+Instance.new("UICorner", rightPanel).CornerRadius = UDim.new(0, 6)
 
-            return Object:FindFirstAncestorOfClass("Model")
-        end
-    end
+local selectedLabel = Instance.new("TextLabel")
+selectedLabel.Size = UDim2.new(1, -16, 0, 28)
+selectedLabel.Position = UDim2.fromOffset(8, 8)
+selectedLabel.BackgroundTransparency = 1
+selectedLabel.Text = "Selected: Generic"
+selectedLabel.TextColor3 = Color3.new(1, 1, 1)
+selectedLabel.Font = Enum.Font.GothamBold
+selectedLabel.TextSize = 14
+selectedLabel.TextXAlignment = Enum.TextXAlignment.Left
+selectedLabel.Parent = rightPanel
 
-    return nil
+local statusLabel = Instance.new("TextLabel")
+statusLabel.Size = UDim2.new(1, -16, 0, 24)
+statusLabel.Position = UDim2.fromOffset(8, 34)
+statusLabel.BackgroundTransparency = 1
+statusLabel.Text = "● Scanning server..."
+statusLabel.TextColor3 = Color3.fromRGB(200, 200, 200)
+statusLabel.Font = Enum.Font.Gotham
+statusLabel.TextSize = 12
+statusLabel.TextXAlignment = Enum.TextXAlignment.Left
+statusLabel.Parent = rightPanel
+
+-- Кнопка авто-рубки
+local chopBtn = Instance.new("TextButton")
+chopBtn.Size = UDim2.new(1, -16, 0, 38)
+chopBtn.Position = UDim2.fromOffset(8, 72)
+chopBtn.BackgroundColor3 = Color3.fromRGB(255, 165, 30)
+chopBtn.Text = "AUTO CHOP & BRING"
+chopBtn.TextColor3 = Color3.fromRGB(15, 15, 18)
+chopBtn.Font = Enum.Font.GothamBold
+chopBtn.TextSize = 13
+chopBtn.Parent = rightPanel
+Instance.new("UICorner", chopBtn).CornerRadius = UDim.new(0, 6)
+
+-- Кнопка Mod Tree
+local modTreeBtn = Instance.new("TextButton")
+modTreeBtn.Size = UDim2.new(1, -16, 0, 38)
+modTreeBtn.Position = UDim2.fromOffset(8, 120)
+modTreeBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+modTreeBtn.Text = "MOD TREE (BRING LOGS)"
+modTreeBtn.TextColor3 = Color3.new(1, 1, 1)
+modTreeBtn.Font = Enum.Font.GothamBold
+modTreeBtn.TextSize = 12
+modTreeBtn.Parent = rightPanel
+Instance.new("UICorner", modTreeBtn).CornerRadius = UDim.new(0, 6)
+
+-- Инфо-строка снизу
+local infoLabel = Instance.new("TextLabel")
+infoLabel.Size = UDim2.new(1, -16, 0, 40)
+infoLabel.Position = UDim2.fromOffset(8, 170)
+infoLabel.BackgroundTransparency = 1
+infoLabel.Text = "8 hits at base -> TP back\nServer-verified mode"
+infoLabel.TextColor3 = Color3.fromRGB(130, 130, 145)
+infoLabel.Font = Enum.Font.Gotham
+infoLabel.TextSize = 11
+infoLabel.TextXAlignment = Enum.TextXAlignment.Left
+infoLabel.Parent = rightPanel
+
+-- Заполнение списка деревьев
+local treeButtons = {}
+for _, treeName in ipairs(TreeClasses) do
+	local btn = Instance.new("TextButton")
+	btn.Size = UDim2.new(1, -8, 0, 26)
+	btn.BackgroundColor3 = (treeName == selectedTree) and Color3.fromRGB(255, 165, 30) or Color3.fromRGB(34, 34, 42)
+	btn.TextColor3 = (treeName == selectedTree) and Color3.fromRGB(15, 15, 18) or Color3.fromRGB(220, 220, 230)
+	btn.Text = "  " .. treeName
+	btn.Font = Enum.Font.GothamSemibold
+	btn.TextSize = 12
+	btn.TextXAlignment = Enum.TextXAlignment.Left
+	btn.Parent = listFrame
+	Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 4)
+
+	treeButtons[treeName] = btn
+
+	btn.MouseButton1Click:Connect(function()
+		selectedTree = treeName
+		selectedLabel.Text = "Selected: " .. selectedTree
+
+		for name, b in pairs(treeButtons) do
+			if name == selectedTree then
+				b.BackgroundColor3 = Color3.fromRGB(255, 165, 30)
+				b.TextColor3 = Color3.fromRGB(15, 15, 18)
+			else
+				b.BackgroundColor3 = Color3.fromRGB(34, 34, 42)
+				b.TextColor3 = Color3.fromRGB(220, 220, 230)
+			end
+		end
+	end)
 end
 
--- Find lowest WoodSection
-local function FindBottomSection(Tree)
-    local Bottom = nil
-    local LowestY = math.huge
-
-    for _, Object in ipairs(Tree:GetDescendants()) do
-        if Object.Name == "WoodSection"
-        and Object:IsA("BasePart") then
-
-            if Object.Position.Y < LowestY then
-                LowestY = Object.Position.Y
-                Bottom = Object
-            end
-        end
-    end
-
-    return Bottom
-end
-
--- Teleport button
-local Chop = Instance.new("TextButton")
-Chop.Size = UDim2.new(1, -20, 0, 38)
-Chop.Position = UDim2.fromOffset(10, 135)
-Chop.BackgroundColor3 = Color3.fromRGB(65,125,75)
-Chop.TextColor3 = Color3.new(1,1,1)
-Chop.Text = "GO TO TREE"
-Chop.Parent = Frame
-
-Chop.MouseButton1Click:Connect(function()
-    local Character = Player.Character
-    local Root = Character and Character:FindFirstChild("HumanoidRootPart")
-
-    FoundTree = FindTree()
-
-    if not FoundTree then
-        Status.Text = "Tree not found!"
-        return
-    end
-
-    local Section = FindBottomSection(FoundTree)
-
-    if not Section then
-        Status.Text = "WoodSection not found!"
-        return
-    end
-
-    if Root then
-        Root.CFrame = Section.CFrame * CFrame.new(0, 0, 6)
-        Status.Text = "Reached " .. SelectedTree
-    end
+-- Действия кнопок
+chopBtn.MouseButton1Click:Connect(function()
+	AdminTreeEvent:FireServer("AutoChop", selectedTree)
 end)
 
--- LogModels scanner
-local LogsButton = Instance.new("TextButton")
-LogsButton.Size = UDim2.new(1, -20, 0, 38)
-LogsButton.Position = UDim2.fromOffset(10, 185)
-LogsButton.BackgroundColor3 = Color3.fromRGB(75,90,145)
-LogsButton.TextColor3 = Color3.new(1,1,1)
-LogsButton.Text = "SCAN LOG MODELS"
-LogsButton.Parent = Frame
-
-LogsButton.MouseButton1Click:Connect(function()
-    local Logs = Workspace:FindFirstChild("LogModels")
-
-    if not Logs then
-        Status.Text = "LogModels not found!"
-        return
-    end
-
-    local Count = #Logs:GetChildren()
-    Status.Text = "Logs found: " .. Count
+modTreeBtn.MouseButton1Click:Connect(function()
+	AdminTreeEvent:FireServer("BringAllLogs")
 end)
 
--- Live spawn monitor
-RunService.Heartbeat:Connect(function()
-    local Tree = FindTree()
-
-    if Tree then
-        Status.Text = "● " .. SelectedTree .. " SPAWNED"
-        Status.TextColor3 = Color3.fromRGB(80,220,110)
-    else
-        Status.Text = "● " .. SelectedTree .. " NOT FOUND"
-        Status.TextColor3 = Color3.fromRGB(240,90,90)
-    end
+-- Сворачивание и закрытие
+minBtn.MouseButton1Click:Connect(function()
+	isMinimized = not isMinimized
+	local targetSize = isMinimized and UDim2.fromOffset(420, 34) or UDim2.fromOffset(420, 270)
+	TweenService:Create(mainFrame, TweenInfo.new(0.2), {Size = targetSize}):Play()
+	minBtn.Text = isMinimized and "+" or "-"
 end)
 
--- Close button
-local Close = Instance.new("TextButton")
-Close.Size = UDim2.fromOffset(25,25)
-Close.Position = UDim2.new(1,-30,0,5)
-Close.Text = "X"
-Close.TextColor3 = Color3.new(1,1,1)
-Close.BackgroundColor3 = Color3.fromRGB(150,55,55)
-Close.Parent = Frame
-
-Close.MouseButton1Click:Connect(function()
-    Gui:Destroy()
+closeBtn.MouseButton1Click:Connect(function()
+	gui:Destroy()
 end)
 
--- Parent GUI
-Gui.Parent = game:GetService("CoreGui")
+-- Мониторинг спавна на сервере
+task.spawn(function()
+	while gui.Parent do
+		local found = false
+		for _, obj in ipairs(Workspace:GetDescendants()) do
+			if obj:IsA("StringValue") and obj.Name == "TreeClass" and obj.Value == selectedTree then
+				local model = obj:FindFirstAncestorOfClass("Model")
+				if model and model.Parent ~= Workspace:FindFirstChild("LogModels") then
+					found = true
+					break
+				end
+			end
+		end
+
+		if found then
+			statusLabel.Text = "● SPAWNED ON SERVER"
+			statusLabel.TextColor3 = Color3.fromRGB(80, 230, 120)
+		else
+			statusLabel.Text = "● NOT SPAWNED"
+			statusLabel.TextColor3 = Color3.fromRGB(240, 85, 85)
+		end
+
+		task.wait(1)
+	end
+end)
