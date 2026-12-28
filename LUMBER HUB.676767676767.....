@@ -1,0 +1,317 @@
+
+-- LUMBER HUB | REBUILT EDITION
+-- Client-side testing version
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+local CoreGui = game:GetService("CoreGui")
+
+local Player = Players.LocalPlayer
+
+-- GUI PARENT
+local function GetParent()
+    if typeof(gethui) == "function" then
+        local ok, result = pcall(gethui)
+        if ok and result then
+            return result
+        end
+    end
+    return CoreGui
+end
+
+local Parent = GetParent()
+
+-- CLEANUP
+local Old = Parent:FindFirstChild("TreeHub")
+if Old then
+    Old:Destroy()
+end
+
+local Trees = {
+    "Generic", "Birch", "Cherry", "Elm",
+    "Walnut", "Koa", "Fir", "Pine",
+    "Palm", "Lava", "Snowglow", "Gold",
+    "Zombie", "Cavecrawler", "Frost", "LoneCave",
+    "Blue Spruce", "Maple", "Spook", "Sinister",
+    "GenericPink", "Test"
+}
+
+local Index = 1
+local SelectedTree = Trees[Index]
+local Running = true
+local Connections = {}
+
+-- GUI
+local Gui = Instance.new("ScreenGui")
+Gui.Name = "TreeHub"
+Gui.ResetOnSpawn = false
+Gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+
+local Frame = Instance.new("Frame")
+Frame.Name = "Main"
+Frame.Size = UDim2.fromOffset(290, 250)
+Frame.Position = UDim2.new(0.5, -145, 0.5, -125)
+Frame.BackgroundColor3 = Color3.fromRGB(23, 24, 31)
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Draggable = true
+Frame.Parent = Gui
+
+local function Corner(obj, radius)
+    local c = Instance.new("UICorner")
+    c.CornerRadius = UDim.new(0, radius)
+    c.Parent = obj
+end
+
+Corner(Frame, 10)
+
+local function MakeLabel(name, text, size, pos, fontSize)
+    local l = Instance.new("TextLabel")
+    l.Name = name
+    l.Size = size
+    l.Position = pos
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = Color3.fromRGB(245,245,245)
+    l.Font = Enum.Font.GothamBold
+    l.TextSize = fontSize
+    l.Parent = Frame
+    return l
+end
+
+local function MakeButton(name, text, y, color)
+    local b = Instance.new("TextButton")
+    b.Name = name
+    b.Size = UDim2.new(1,-20,0,38)
+    b.Position = UDim2.fromOffset(10,y)
+    b.BackgroundColor3 = color
+    b.TextColor3 = Color3.new(1,1,1)
+    b.Text = text
+    b.Font = Enum.Font.GothamBold
+    b.TextSize = 13
+    b.BorderSizePixel = 0
+    b.AutoButtonColor = true
+    b.Parent = Frame
+    Corner(b,7)
+    return b
+end
+
+-- TITLE
+MakeLabel(
+    "Title",
+    "LUMBER HUB",
+    UDim2.new(1,-50,0,35),
+    UDim2.fromOffset(10,4),
+    19
+).TextXAlignment = Enum.TextXAlignment.Left
+
+local Close = Instance.new("TextButton")
+Close.Size = UDim2.fromOffset(27,27)
+Close.Position = UDim2.new(1,-33,0,7)
+Close.BackgroundColor3 = Color3.fromRGB(175,50,55)
+Close.Text = "X"
+Close.TextColor3 = Color3.new(1,1,1)
+Close.Font = Enum.Font.GothamBold
+Close.TextSize = 13
+Close.Parent = Frame
+Corner(Close,5)
+
+-- TREE SELECTOR
+local Selector = MakeButton(
+    "Selector",
+    "TREE: "..SelectedTree,
+    42,
+    Color3.fromRGB(52,65,90)
+)
+
+local Status = MakeLabel(
+    "Status",
+    "Starting...",
+    UDim2.new(1,-20,0,25),
+    UDim2.fromOffset(10,85),
+    12
+)
+
+local Result = MakeLabel(
+    "Result",
+    "Ready",
+    UDim2.new(1,-20,0,22),
+    UDim2.fromOffset(10,108),
+    11
+)
+
+Result.TextColor3 = Color3.fromRGB(170,170,180)
+
+local Go = MakeButton(
+    "GoToTree",
+    "GO TO TREE",
+    135,
+    Color3.fromRGB(45,125,75)
+)
+
+local Scan = MakeButton(
+    "ScanLogs",
+    "SCAN LOG MODELS",
+    180,
+    Color3.fromRGB(65,80,150)
+)
+
+-- TREE SEARCH
+local function FindTree()
+    local Regions = Workspace:FindFirstChild("TreeRegions")
+
+    if not Regions then
+        return nil, "TreeRegions folder missing"
+    end
+
+    for _,obj in ipairs(Regions:GetDescendants()) do
+        if obj:IsA("StringValue")
+        and obj.Name == "TreeClass"
+        and obj.Value == SelectedTree then
+
+            local current = obj.Parent
+
+            while current and current ~= Regions do
+                if current:IsA("Model") then
+                    for _,part in ipairs(current:GetDescendants()) do
+                        if part:IsA("BasePart")
+                        and part.Name == "WoodSection" then
+                            return current
+                        end
+                    end
+                end
+
+                current = current.Parent
+            end
+        end
+    end
+
+    return nil, "Selected tree not found"
+end
+
+-- FIND BOTTOM
+local function FindBottom(tree)
+    local bottom = nil
+    local lowest = math.huge
+
+    for _,obj in ipairs(tree:GetDescendants()) do
+        if obj:IsA("BasePart")
+        and obj.Name == "WoodSection" then
+
+            if obj.Position.Y < lowest then
+                lowest = obj.Position.Y
+                bottom = obj
+            end
+        end
+    end
+
+    return bottom
+end
+
+-- SELECT TREE
+Connections[#Connections+1] =
+Selector.MouseButton1Click:Connect(function()
+    Index = Index % #Trees + 1
+    SelectedTree = Trees[Index]
+
+    Selector.Text = "TREE: "..SelectedTree
+    Result.Text = "Selected: "..SelectedTree
+end)
+
+-- GO TO TREE
+Connections[#Connections+1] =
+Go.MouseButton1Click:Connect(function()
+    local ok, tree, err = pcall(FindTree)
+
+    if not ok then
+        Result.Text = "Search error"
+        return
+    end
+
+    if not tree then
+        Result.Text = err or "Tree not found"
+        return
+    end
+
+    local bottom = FindBottom(tree)
+
+    if not bottom then
+        Result.Text = "WoodSection missing"
+        return
+    end
+
+    local character = Player.Character
+    local root = character and character:FindFirstChild("HumanoidRootPart")
+
+    if not root then
+        Result.Text = "Character not ready"
+        return
+    end
+
+    -- Local test-place teleport
+    root.CFrame = bottom.CFrame * CFrame.new(0,0,8)
+
+    Result.Text = "Found: "..SelectedTree
+end)
+
+-- SCAN LOGS
+Connections[#Connections+1] =
+Scan.MouseButton1Click:Connect(function()
+    local Logs = Workspace:FindFirstChild("LogModels")
+
+    if not Logs then
+        Result.Text = "LogModels folder missing"
+        return
+    end
+
+    local Count = 0
+
+    for _,obj in ipairs(Logs:GetDescendants()) do
+        if obj:IsA("Model") then
+            Count = Count + 1
+        end
+    end
+
+    Result.Text = "Log models found: "..Count
+end)
+
+-- IMPORTANT: PARENT BEFORE MONITOR
+Gui.Parent = Parent
+
+-- MONITOR
+task.spawn(function()
+    while Running and Gui.Parent do
+        local ok, tree = pcall(FindTree)
+
+        if not Running then break end
+
+        if ok and tree then
+            Status.Text = SelectedTree.." | SPAWNED"
+            Status.TextColor3 = Color3.fromRGB(80,220,110)
+        elseif ok then
+            Status.Text = SelectedTree.." | NOT FOUND"
+            Status.TextColor3 = Color3.fromRGB(240,90,90)
+        else
+            Status.Text = "SCAN ERROR"
+            Status.TextColor3 = Color3.fromRGB(255,80,80)
+        end
+
+        task.wait(1)
+    end
+end)
+
+-- CLOSE
+Connections[#Connections+1] =
+Close.MouseButton1Click:Connect(function()
+    Running = false
+
+    for _,connection in ipairs(Connections) do
+        pcall(function()
+            connection:Disconnect()
+        end)
+    end
+
+    Gui:Destroy()
+end)
+
+print("LUMBER HUB REBUILT EDITION LOADED")
