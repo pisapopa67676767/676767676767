@@ -1,0 +1,173 @@
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- УКАЖИ СЮДА СВОЙ USER ID (цифры из профиля Roblox)
+local ALLOWED_ADMINS = {
+	[123456789] = true,
+}
+
+-- Автоматически создаём RemoteEvent, чтобы не делать его вручную
+local DevAdminEvent = ReplicatedStorage:FindFirstChild("DevAdminEvent")
+if not DevAdminEvent then
+	DevAdminEvent = Instance.new("RemoteEvent")
+	DevAdminEvent.Name = "DevAdminEvent"
+	DevAdminEvent.Parent = ReplicatedStorage
+end
+
+-- Настройки пород древесины
+local WOOD_TYPES = {
+	{Name = "Обычное (Oak)", Color = Color3.fromRGB(163, 128, 93), Material = Enum.Material.Wood},
+	{Name = "Лавовое (Volcano)", Color = Color3.fromRGB(255, 85, 0), Material = Enum.Material.Neon},
+	{Name = "Морозное (Frost)", Color = Color3.fromRGB(120, 210, 255), Material = Enum.Material.Ice},
+	{Name = "Фантомное (Phantom)", Color = Color3.fromRGB(35, 35, 45), Material = Enum.Material.ForceField},
+	{Name = "Золотое (Gold)", Color = Color3.fromRGB(255, 215, 0), Material = Enum.Material.Metal},
+	{Name = "Зомби (Zombie)", Color = Color3.fromRGB(75, 115, 60), Material = Enum.Material.WoodPlanks},
+}
+
+-- Функция спавна бревна перед игроком
+local function spawnTestLog(player, woodIndex)
+	local character = player.Character
+	local rootPart = character and character:FindFirstChild("HumanoidRootPart")
+	local woodData = WOOD_TYPES[woodIndex]
+	if not rootPart or not woodData then return end
+
+	local log = Instance.new("Part")
+	log.Name = "WoodLog_" .. woodData.Name
+	log.Size = Vector3.new(2, 6, 2)
+	log.Color = woodData.Color
+	log.Material = woodData.Material
+	log.CFrame = rootPart.CFrame * CFrame.new(0, 2, -6)
+	log:SetAttribute("TreeClass", woodData.Name)
+	log.Parent = workspace
+end
+
+-- Серверная обработка кнопок
+DevAdminEvent.OnServerEvent:Connect(function(player, action, value)
+	if not ALLOWED_ADMINS[player.UserId] then
+		warn("Блокировка чужого запроса к DevAdmin от: " .. player.Name)
+		return
+	end
+
+	if action == "SpawnWood" then
+		spawnTestLog(player, value)
+	elseif action == "SetWalkSpeed" then
+		local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if humanoid and typeof(value) == "number" then
+			humanoid.WalkSpeed = math.clamp(value, 16, 150)
+		end
+	elseif action == "TeleportToOrigin" then
+		local rootPart = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+		if rootPart then
+			rootPart.CFrame = CFrame.new(0, 10, 0)
+		end
+	end
+end)
+
+-- Функция сборки интерфейса прямо в PlayerGui админа
+local function buildAdminGui(player)
+	local playerGui = player:WaitForChild("PlayerGui")
+	if playerGui:FindFirstChild("DevAdminGui") then return end
+
+	local screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "DevAdminGui"
+	screenGui.ResetOnSpawn = false
+	screenGui.Parent = playerGui
+
+	-- Кнопка открытия/закрытия
+	local toggleBtn = Instance.new("TextButton")
+	toggleBtn.Size = UDim2.new(0, 130, 0, 36)
+	toggleBtn.Position = UDim2.new(0, 15, 0.5, -180)
+	toggleBtn.BackgroundColor3 = Color3.fromRGB(30, 30, 35)
+	toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+	toggleBtn.Font = Enum.Font.GothamBold
+	toggleBtn.TextSize = 14
+	toggleBtn.Text = "Dev Panel"
+	toggleBtn.Parent = screenGui
+	Instance.new("UICorner", toggleBtn).CornerRadius = UDim.new(0, 8)
+
+	-- Основное окно
+	local mainFrame = Instance.new("Frame")
+	mainFrame.Size = UDim2.new(0, 260, 0, 380)
+	mainFrame.Position = UDim2.new(0, 15, 0.5, -135)
+	mainFrame.BackgroundColor3 = Color3.fromRGB(25, 25, 30)
+	mainFrame.Visible = false
+	mainFrame.Parent = screenGui
+	Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+
+	local title = Instance.new("TextLabel")
+	title.Size = UDim2.new(1, 0, 0, 36)
+	title.BackgroundColor3 = Color3.fromRGB(40, 40, 48)
+	title.TextColor3 = Color3.fromRGB(255, 215, 0)
+	title.Font = Enum.Font.GothamBold
+	title.TextSize = 15
+	title.Text = "Панель разработчика"
+	title.LayoutOrder = 0
+	title.Parent = mainFrame
+	Instance.new("UICorner", title).CornerRadius = UDim.new(0, 10)
+
+	local listLayout = Instance.new("UIListLayout")
+	listLayout.Padding = UDim.new(0, 6)
+	listLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	listLayout.Parent = mainFrame
+
+	local function addButton(text, color, order, callback)
+		local btn = Instance.new("TextButton")
+		btn.Size = UDim2.new(0.9, 0, 0, 32)
+		btn.BackgroundColor3 = color
+		btn.TextColor3 = Color3.fromRGB(255, 255, 255)
+		btn.Font = Enum.Font.GothamMedium
+		btn.TextSize = 13
+		btn.Text = text
+		btn.LayoutOrder = order
+		btn.Parent = mainFrame
+		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
+		btn.MouseButton1Click:Connect(callback)
+	end
+
+	-- Кнопки спавна деревьев
+	for i, wood in ipairs(WOOD_TYPES) do
+		addButton("Спавн: " .. wood.Name, Color3.fromRGB(55, 65, 80), i, function()
+			DevAdminEvent:FireServer("SpawnWood", i)
+		end)
+	end
+
+	-- Кнопки скорости и телепорта
+	addButton("Скорость: Быстрый бег (60)", Color3.fromRGB(45, 110, 75), 10, function()
+		DevAdminEvent:FireServer("SetWalkSpeed", 60)
+	end)
+
+	addButton("Скорость: Обычная (16)", Color3.fromRGB(80, 80, 90), 11, function()
+		DevAdminEvent:FireServer("SetWalkSpeed", 16)
+	end)
+
+	addButton("Телепорт в центр карты", Color3.fromRGB(110, 70, 45), 12, function()
+		DevAdminEvent:FireServer("TeleportToOrigin")
+	end)
+
+	-- Логика открытия окна по нажатию на кнопку Dev Panel
+	local toggleScript = Instance.new("LocalScript")
+	toggleScript.Source = [[
+		local btn = script.Parent
+		local frame = btn.Parent:FindFirstChild("Frame")
+		btn.MouseButton1Click:Connect(function()
+			if frame then
+				frame.Visible = not frame.Visible
+			end
+		end)
+	]]
+	toggleScript.Parent = toggleBtn
+end
+
+-- Проверка при входе игрока и для тех, кто уже в игре
+Players.PlayerAdded:Connect(function(player)
+	if ALLOWED_ADMINS[player.UserId] then
+		buildAdminGui(player)
+	end
+end)
+
+for _, player in ipairs(Players:GetPlayers()) do
+	if ALLOWED_ADMINS[player.UserId] then
+		buildAdminGui(player)
+	end
+end
